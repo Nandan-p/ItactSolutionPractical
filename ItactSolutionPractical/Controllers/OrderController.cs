@@ -47,7 +47,7 @@ namespace ItactSolutionPractical.Controllers
                     .OrderBy(x => x.OrderId)
                     .Skip(skip)
                     .Take(pageSize)
-                    .Select(x => new OrderDetailDtoResponse
+                    .Select(x => new OrderDtoResponse
                     {
                         OrderNo = x.OrderId,
                         OrderTotal = x.OrderTotal,
@@ -74,8 +74,38 @@ namespace ItactSolutionPractical.Controllers
 
         public IActionResult GetbyID(int ID)
         {
-            var details = _context.OrderDetails.FirstOrDefault(x => x.OrderDetailId.Equals(ID));
-            return Json(details);
+            try
+            {
+                var order = _context.Orders
+            .Include(o => o.orderDetails)
+            .ThenInclude(od => od.Item)
+            .FirstOrDefault(x => x.OrderId == ID);
+
+                if (order == null)
+                    return NotFound();
+
+                var details = new OrderDetailDtoResponse
+                {
+                    OrderId = order.OrderId,
+                    OrderDate = order.OrderDate.ToString("yyyy-MM-dd"),
+                    CustomerName = order.CustomerName,
+                    OrderDetailDto = order.orderDetails.Select(d => new OrderDetailDto
+                    {
+                        CategoryId = d.Item.CategoryId,
+                        ItemId = d.ItemId,
+                        ItemTotal = (int)d.ItemTotal,
+                        Quantity = d.Quatity,
+                        Rate = (int)d.Price,
+                        OrderDetailId = d.OrderDetailId
+                    }).ToList()
+                };
+                return Json(details);
+            }
+            catch (Exception ex)
+            {
+            return Json(ex.Message);
+
+            }
         }
 
         [HttpPost]
@@ -121,25 +151,54 @@ namespace ItactSolutionPractical.Controllers
                         await _context.AddRangeAsync(orderDetailList);
                         await _context.SaveChangesAsync();
                     }
-
                 }
-                //else
-                //{
-                //    if ( !await Exist(orderDetail.Id))
-                //        throw new Exception("Detail not found");
-                //    else
-                //    {
-                //        OrderDetail orderdetail = new()
-                //        {
-                //            OrderDetailId = orderDetail.Id,
-                //            ItemId = orderDetail.Item,
-                //            ItemTotal = orderDetail.ItemTotal,
-                //            Price = orderDetail.Rate,
-                //            Quatity = orderDetail.Quantity,
-                //        };
-                //    _context.Update(orderdetail);
-                //    }
-                //}
+                else
+                {
+                    var order = _context.Orders
+                        .Include(i => i.orderDetails)
+                        .FirstOrDefault(f => f.OrderId == orderDetail.Id);
+                    if (order == null)
+                        return Json("order Not found");
+
+                    order.CustomerName = orderDetail.CustomerName;
+                    order.OrderDate = orderDetail.OrderDate;
+                    order.OrderTotal = orderDetail.OrderDetails.Sum(s => s.ItemTotal);
+
+                    var existingDetailds = order.orderDetails.Select(c => c.OrderDetailId).ToList();
+                    var newDetailds = orderDetail.OrderDetails.Select(c => c.Id).ToList();
+
+                    var orderDetailsToDelete = order.orderDetails
+                        .Where(c => !newDetailds.Contains(c.OrderDetailId))
+                        .ToList();
+                    _context.OrderDetails.RemoveRange(orderDetailsToDelete);
+
+                    foreach (var detail in orderDetail.OrderDetails)
+                    {
+                        if (detail.Id == 0)
+                        {
+                            order.orderDetails.Add(new OrderDetail
+                            {
+                                Price = detail.Rate,
+                                ItemId = detail.Item,
+                                ItemTotal = detail.ItemTotal,
+                                Quatity = detail.Quantity,
+                            });
+                        }
+                        else
+                        {
+                            var existingdetail = order.orderDetails.FirstOrDefault(c => c.OrderDetailId == detail.Id);
+                            if (existingdetail != null)
+                            {
+                                existingdetail.Price = detail.Rate;
+                                existingdetail.ItemId = detail.Item;
+                                existingdetail.ItemTotal = detail.ItemTotal;
+                                existingdetail.Quatity = detail.Quantity;
+
+                            }
+                        }
+                    }
+                }
+                _context.SaveChanges();
 
                 return Json("Success");
 
@@ -149,27 +208,22 @@ namespace ItactSolutionPractical.Controllers
                 return Json(ex.Message);
             }
         }
-        public async Task<IActionResult> Delete(OrderDetailDtoRequest orderDetail)
+        public async Task<IActionResult> Delete(int Id)
         {
             try
             {
-                if (orderDetail.Id == 0)
+                if (Id == 0)
                     throw new Exception("Id Not Foud");
 
-                var detail = await _context.OrderDetails.FirstOrDefaultAsync(x => x.OrderDetailId == orderDetail.Id) ?? throw new Exception("Detail not found");
+                var detail = await _context.Orders.Include(i => i.orderDetails).FirstOrDefaultAsync(x => x.OrderId == Id) ?? throw new Exception("Detail not found");
                 var add = _context.Remove(detail);
                 await _context.SaveChangesAsync();
+                return Json("Success");
             }
             catch (Exception ex)
             {
-                Json(ex);
+                return Json(ex);
             }
-            return Json("Success");
-        }
-
-        public async Task<bool> Exist(int Id)
-        {
-            return await _context.OrderDetails.AsNoTracking().AnyAsync(x => x.OrderDetailId == Id);
         }
 
         public IActionResult GetCatagory()

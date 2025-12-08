@@ -9,5 +9,7 @@ namespace ItactSolutionPractical.Models.Entities
         public string CustomerName { get; set; }
         public DateTime OrderDate { get; set; }
         public decimal OrderTotal { get; set; }
+
+        public virtual ICollection<OrderDetail> orderDetails { get; set; }
     }
 }

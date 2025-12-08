@@ -3,38 +3,13 @@
 
 // Write your JavaScript code.
 //referance - https://www.c-sharpcorner.com/article/pagination-in-mvc-with-jquery-datatable/
-function loadData() {
-    $.ajax({
-        type: "POST",
-        url: "/Order/OrderDetails",
-        data: '{}',
-        contentType: "application/json; charset=utf-8",
-        dataType: "json",
-        success: OnSuccess,
-        failure: function (response) {
-            alert(response.d);
-        },
-        error: function (response) {
-            alert(response.d);
-        }
-    });
-};
-function OnSuccess(response) {
-    $("#tblOrderDetail").DataTable(
-        {
-            bLengthChange: true,
-            lengthMenu: [[5, 10, -1], [5, 10, "All"]],
-            bFilter: true,
-            bSort: true,
-            bPaginate: true,
-            data: response,
-            columns: [
-                { 'data': 'orderNo' },
-                { 'data': 'orderDate' },
-                { 'data': 'orderTotal' },
-                { 'data': 'customerName' },
-            ]
-        });
+var i = 1;
+function AddRows() {
+    var data = "<tr><td><span>" + i + ".</span></td><td><select id='ddlCatagory_" + i + "' name='catagory' class='form-select form-select-sm' data-row-id=" + i + " onchange='handleCategoryddlChange(this)'><option value='0' selected>Select Catagory</option></select></td><td><select id='ddlItem_" + i + "' name='item' class='form-select form-select-sm' data-row-id=" + i + " onchange='handleItemddlChange(this)'><option value='0' selected>Select Item</option></select></td><td><input type='number' id='Rate_" + i + "' class='form-control form-control-sm' name='rate' disabled='disabled' /></td><td><input type='number' id='Quantity_" + i + "' class='form-control form-control-sm' name='quantity' data-row-id=" + i + " onkeyup='CalculateTotal(this)' /> </td><td><input type='number' id='ItemTotal_" + i + "' class='form-control form-control-sm' name='itemTotal' disabled='disabled' /></td></tr>";
+    $('#tbl_body').append(data);
+    BindCategory(i);
+    i++;
+
 };
 
 // Add Data Function
@@ -70,24 +45,33 @@ function Add() {
     });
 }
 
-// Function for getting the Data Based upon Employee ID
-function getbyID(EmpID) {
-    $('#ItemTotal').css('border-color', 'lightgrey');
-    $('#Rate').css('border-color', 'lightgrey');
+// Function for getting the Data Based upon Order Id
+// Reference - https://stackoverflow.com/questions/44127872/convert-array-of-objects-into-html-table-with-jquery-or-javascript
+function getbyID(btn) {
+    var editId = btn.getAttribute('data-OrderId');
     $.ajax({
-        url: "/Order/getbyID/" + EmpID,
+        url: "/Order/getbyID/" + editId,
         type: "GET",
         contentType: "application/json;charset=UTF-8",
         dataType: "json",
         success: function (result) {
-            $('#OrderId').val(result.OrderDetailId);
-            $('#OrderDate').val(result.OrderDate);
-            $('#CustomerName').val(result.Order.CustomerName);
-            $('#Rate').val(result.Price);
-            $('#Quantity').val(result.Quatity);
-            $('#ItemTotal').val(result.ItemTotal);
+            if (result == null || result == undefined) {
+                alert("result is null");
+                return;
+            }
 
-            $('#myModal').modal('show');
+            $('#OrderId').val(result.orderId);
+            $('#OrderDate').val(result.orderDate);
+            $('#CustomerName').val(result.customerName);
+            $('#tbl_body').empty();
+            i = 1
+            result.orderDetailDto.forEach(function (item) {
+                var data = "<tr><td><span>" + i + ".</span></td><input type='hidden' id='OrderDetailId' name='Id' value="+ item.orderDetailId + " placeholder='Id' disabled='disabled' /><td><select id='ddlCatagory_" + item.orderDetailId + "' name='catagory' class='form-select form-select-sm' data-row-id=" + item.orderDetailId + " onchange='handleCategoryddlChange(this)'><option value='0'>Select Catagory</option></select></td><td><select id='ddlItem_" + item.orderDetailId + "' name='item' class='form-select form-select-sm' data-row-id=" + item.orderDetailId + " onchange='handleItemddlChange(this)' ><option value='0'>Select Item</option></select></td><td><input type='number' id='Rate_" + item.orderDetailId + "' class='form-control form-control-sm' name='rate' value=" + item.rate + " disabled='disabled' /></td><td><input type='number' id='Quantity_" + item.orderDetailId + "' class='form-control form-control-sm' name='quantity' value=" + item.quantity + " data-row-id=" + item.orderDetailId + " onkeyup='CalculateTotal(this)' /> </td><td><input type='number' id='ItemTotal_" + item.orderDetailId + "' class='form-control form-control-sm' name='itemTotal' disabled='disabled' value=" + item.itemTotal + " /></td></tr>";
+                $('#tbl_body').append(data);
+                BindCategory(item.orderDetailId, item.categoryId);
+                Binditem(item.categoryId, item.orderDetailId, item.itemId)
+                i++;
+            });
             $('#btnUpdate').show();
             $('#btnAdd').hide();
         },
@@ -100,22 +84,25 @@ function getbyID(EmpID) {
 
 // Function for updating employee's record
 function Update() {
-    //var res = validate();
-    //if (res == false) {
-    //    return false;
-    //}
-    var ordObj = {
-        Id: $('#OrderId').val(),
-        OrderDate: $('#OrderDate').val(),
-        CustomerName: $('#CustomerName').val(),
-        Item: $('#Item').val(),
-        Rate: $('#Rate').val(),
-        Quantity: $('#Quantity').val(),
-        ItemTotal: $('#ItemTotal').val()
+    var res = notvalidate();
+    if (res) {
+        $('#error').show();
+        $('#error').html(res);
+        return;
+    }
+    else {
+        $('#error').hide();
+    }
+    var orderDetails = getAllValues()
+    var orderDetail = {
+        id: parseInt($('#OrderId').val()) || 0,
+        orderDate: $('#OrderDate').val(),
+        customerName: $('#CustomerName').val(),
+        orderDetails: orderDetails
     };
     $.ajax({
         url: "/Order/upsert",
-        data: JSON.stringify(ordObj),
+        data: JSON.stringify(orderDetail),
         type: "POST",
         contentType: "application/json;charset=utf-8",
         dataType: "json",
@@ -129,11 +116,10 @@ function Update() {
 }
 
 // Function for deleting employee's record
-function Delele(ID) {
-    var ans = confirm("Are you sure you want to delete this Record?");
-    if (ans) {
+function Delele() {
+    if (!deleteId) return;
         $.ajax({
-            url: "/Order/Delete/" + ID,
+            url: "/Order/Delete/" + deleteId,
             type: "POST",
             contentType: "application/json;charset=UTF-8",
             dataType: "json",
@@ -144,22 +130,15 @@ function Delele(ID) {
                 alert(errormessage.responseText);
             }
         });
-    }
 }
 
 // Function for clearing the textboxes
-function clearTextBox() {
+function clearModal() {
     $('#OrderId').val("");
     $('#OrderDate').val("");
     $('#CustomerName').val("");
-    $('#Catagory').val("");
-    $('#Rate').val("");
-    $('#Quantity').val("");
-    $('#ItemTotal').val("");
+    $('#tbl_body').empty();
     $('#btnUpdate').hide();
-    $('#btnAdd').show();
-    $('#ItemTotal').css('border-color', 'lightgrey');
-    $('#Rate').css('border-color', 'lightgrey');
 }
 
 function notvalidate() {
@@ -174,18 +153,21 @@ function notvalidate() {
         return;
     }
 }
-function BindCategory(row) {
+function BindCategory(row,selected) {
     $.ajax({
         type: "POST", url: "Order/GetCatagory", dataType: "json", contentType: "application/json", success: function (res) {
             $.each(res, function (data, value) {
 
                 $("#ddlCatagory_" + row).append($("<option></option>").val(value.categoryId).html(value.categoryName));
+                if (selected != undefined && selected == value.categoryId) {
+                    $("#ddlCatagory_" + row).val(selected);
+                }
             })
         }
 
     });
 }
-function Binditem(Id, row) {
+function Binditem(Id, row, selected) {
     $("#ddlItem_" + row).empty();
     $("#ddlItem_" + row).append($("<option></option>").val(0).html('Select Item'));
     $("#Rate_" + row).val('');
@@ -194,6 +176,9 @@ function Binditem(Id, row) {
             $.each(res, function (data, value) {
 
                 $("#ddlItem_" + row).append($("<option></option>").val(value.itemId).html(value.itemName));
+                if (selected != undefined && selected == value.itemId) {
+                    $("#ddlItem_" + row).val(selected);
+                }
             })
         }
 
@@ -205,7 +190,7 @@ function BindRate(Id, row) {
         type: "POST", url: "Order/GetRate/" + Id, dataType: "json", contentType: "application/json", success: function (res) {
             var price = res != null ? res.price : 0;
             $("#Rate_" + row).val(price)
-
+            CalculateTotal($('#Quantity_' + row)[0]);
         }
 
     });
