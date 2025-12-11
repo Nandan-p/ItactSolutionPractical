@@ -66,10 +66,12 @@ function getbyID(btn) {
             $('#tbl_body').empty();
             i = 1
             result.orderDetailDto.forEach(function (item) {
-                var data = "<tr><td><span>" + i + ".</span></td><input type='hidden' id='OrderDetailId' name='Id' value="+ item.orderDetailId + " placeholder='Id' disabled='disabled' /><td><select id='ddlCatagory_" + item.orderDetailId + "' name='catagory' class='form-select form-select-sm' data-row-id=" + item.orderDetailId + " onchange='handleCategoryddlChange(this)'><option value='0'>Select Catagory</option></select></td><td><select id='ddlItem_" + item.orderDetailId + "' name='item' class='form-select form-select-sm' data-row-id=" + item.orderDetailId + " onchange='handleItemddlChange(this)' ><option value='0'>Select Item</option></select></td><td><input type='number' id='Rate_" + item.orderDetailId + "' class='form-control form-control-sm' name='rate' value=" + item.rate + " disabled='disabled' /></td><td><input type='number' id='Quantity_" + item.orderDetailId + "' class='form-control form-control-sm' name='quantity' value=" + item.quantity + " data-row-id=" + item.orderDetailId + " onkeyup='CalculateTotal(this)' /> </td><td><input type='number' id='ItemTotal_" + item.orderDetailId + "' class='form-control form-control-sm' name='itemTotal' disabled='disabled' value=" + item.itemTotal + " /></td></tr>";
+                var data = "<tr><td><span>" + i + ".</span></td><input type='hidden' id='OrderDetailId' name='Id' value="+ item.orderDetailId + " placeholder='Id' disabled='disabled' /><td><select id='ddlCatagory_" + item.orderDetailId + "' name='catagory' class='form-select form-select-sm' data-row-id=" + item.orderDetailId + " onchange='handleCategoryddlChange(this)'><option value='0'>Select Catagory</option></select></td><td><select id='ddlItem_" + item.orderDetailId + "' name='item' class='form-select form-select-sm' data-row-id=" + item.orderDetailId + " onchange='handleItemddlChange(this)' ><option value='0'>Select Item</option></select></td><td><input type='number' id='Rate_" + item.orderDetailId + "' class='form-control form-control-sm' name='rate' disabled='disabled' /></td><td><input type='number' id='Quantity_" + item.orderDetailId + "' class='form-control form-control-sm' name='quantity' value=" + item.quantity + " data-row-id=" + item.orderDetailId + " onkeyup='CalculateTotal(this)' /> </td><td><input type='number' id='ItemTotal_" + item.orderDetailId + "' class='form-control form-control-sm' name='itemTotal' disabled='disabled' value=" + item.itemTotal + " /></td></tr>";
                 $('#tbl_body').append(data);
                 BindCategory(item.orderDetailId, item.categoryId);
                 Binditem(item.categoryId, item.orderDetailId, item.itemId)
+                $('#Rate_' + item.orderDetailId).val(item.itemTotal);
+                $('#ItemTotal_' + item.orderDetailId).val(item.itemTotal);
                 i++;
             });
             $('#btnUpdate').show();
@@ -153,7 +155,9 @@ function notvalidate() {
         return;
     }
 }
-function BindCategory(row,selected) {
+function BindCategory(row, selected) {
+    $('#Rate_' + row).val('');
+    $('#ItemTotal_' + row).val('');
     $.ajax({
         type: "POST", url: "Order/GetCatagory", dataType: "json", contentType: "application/json", success: function (res) {
             $.each(res, function (data, value) {
@@ -171,6 +175,7 @@ function Binditem(Id, row, selected) {
     $("#ddlItem_" + row).empty();
     $("#ddlItem_" + row).append($("<option></option>").val(0).html('Select Item'));
     $("#Rate_" + row).val('');
+    $("#ItemTotal_" + row).val('');
     $.ajax({
         type: "POST", url: "Order/GetItem/" + Id, dataType: "json", contentType: "application/json", success: function (res) {
             $.each(res, function (data, value) {
